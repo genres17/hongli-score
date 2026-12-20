@@ -205,14 +205,16 @@ def feishu_send_card(latest, updated, img_key: str | None = None) -> None:
     color = "green" if sig in ("强烈买入", "买入") else ("orange" if sig == "持有" else "red")
     text = (
         f"**综合分 {score:.1f}**  档位：{sig}\n"
-        f"指数偏离MA250：{dev:+.2f}%  ·  年线状态：{days_tag}\n"
-        f"场内份额：{share:.1f}亿（分位 {share_pct:.0f}%）  ·  ETF：{etf:.3f}"
+        f"指数偏离MA250：{dev:+.2f}%\n"
+        f"年线状态：{days_tag}\n"
+        f"场内份额：{share:.1f}亿（分位 {share_pct:.0f}%）\n"
+        f"ETF：{etf:.3f}"
     )
     elements = [{"tag": "div", "text": {"tag": "lark_md", "content": text}}]
     if img_key:
         elements.append({"tag": "img", "img_key": img_key})
     elements.append({"tag": "action", "actions": [
-        {"tag": "button", "text": {"tag": "plain_text", "content": "打开看板"}, "url": "http://localhost:3100/", "type": "primary"},
+        {"tag": "button", "text": {"tag": "plain_text", "content": "打开看板"}, "url": "https://genres17.github.io/hongli-score/", "type": "primary"},
     ]})
     payload = _sign({
         "msg_type": "interactive",
