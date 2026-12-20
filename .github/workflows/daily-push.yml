@@ -1,6 +1,8 @@
 name: 每日打分推送
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '50 6 * * 1-5'  # UTC → 北京时间 14:50（盘中快照，不更新数据）
     - cron: '5 8 * * 1-5'   # UTC → 北京时间 16:05（收盘后：更新数据 + 推送）
@@ -21,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  push:
+  build-and-push:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -55,17 +57,16 @@ jobs:
 
       - name: 判断是否更新数据
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ "${{ inputs.do_update }}" = "true" ]; then
-              echo "DO_UPDATE=1" >> "$GITHUB_ENV"
-            else
-              echo "DO_UPDATE=0" >> "$GITHUB_ENV"
-            fi
-          elif [ "${{ github.event.schedule }}" = "5 8 * * 1-5" ]; then
+          ev="$GITHUB_EVENT_NAME"
+          sch="${{ github.event.schedule }}"
+          if [ "$ev" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.do_update }}" = "true" ]; then echo "DO_UPDATE=1" >> "$GITHUB_ENV"; else echo "DO_UPDATE=0" >> "$GITHUB_ENV"; fi
+          elif [ "$ev" = "schedule" ] && [ "$sch" = "5 8 * * 1-5" ]; then
             echo "DO_UPDATE=1" >> "$GITHUB_ENV"
           else
             echo "DO_UPDATE=0" >> "$GITHUB_ENV"
           fi
+          echo "event=$ev schedule=$sch DO_UPDATE=$DO_UPDATE"
 
       - name: 截图 + 推送飞书（根路径 build）
         env:
@@ -77,21 +78,24 @@ jobs:
           if [ "$DO_UPDATE" = "1" ]; then
             python analysis/feishu_push.py --once
           else
-            # 盘中快照：不更新数据，但需要先构建静态站供截图（用根路径）
             (cd score-web && npm run build)
             python analysis/feishu_push.py --once --no-update
           fi
 
-      - name: Pages 部署（带 /hongli-score 前缀）
+      - name: Pages 构建（/hongli-score 前缀）
         run: |
-          # workflow Linux runner 无 NEXT_BASE_PATH 冲突，直接 export
           cd score-web
-          sed -i "s|basePath: process.env.QMT_BASE_PATH || ''|basePath: '/hongli-score'|" next.config.js
-          sed -i "s|assetPrefix: process.env.QMT_BASE_PATH || ''|assetPrefix: '/hongli-score'|" next.config.js
-          cat next.config.js
+          python -c "
+          c = open('next.config.js').read()
+          c = c.replace(\"basePath: process.env.QMT_BASE_PATH || ''\", \"basePath: '/hongli-score'\")
+          c = c.replace(\"assetPrefix: process.env.QMT_BASE_PATH || ''\", \"assetPrefix: '/hongli-score'\")
+          open('next.config.js','w').write(c)
+          print(open('next.config.js').read())
+          "
           npm run build
           cp -r out out_pages
           echo "pages build done: $(ls out_pages | wc -l) files"
+          ls out_pages/data/score.json 2>&1 || echo "WARNING: score.json missing!"
 
       - name: 上传 Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -100,6 +104,10 @@ jobs:
 
       - name: 回写更新后的数据
         run: |
+          if [ "$DO_UPDATE" != "1" ]; then
+            echo "非收盘更新触发，跳过回写"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
@@ -110,9 +118,8 @@ jobs:
             git push
           fi
 
-  # 独立 job 负责 Pages 发布（需要 id-token 权限）
-  pages:
-    needs: push
+  pages-deploy:
+    needs: build-and-push
     runs-on: ubuntu-latest
     environment:
       name: github-pages
