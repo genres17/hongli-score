@@ -83,6 +83,8 @@ jobs:
           fi
 
       - name: Pages 构建（/hongli-score 前缀）
+        env:
+          NEXT_PUBLIC_BASE_PATH: /hongli-score
         run: |
           cd score-web
           python -c "
@@ -92,6 +94,7 @@ jobs:
           open('next.config.js','w').write(c)
           print(open('next.config.js').read())
           "
+          echo "NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH"
           npm run build
           cp -r out out_pages
           echo "pages build done: $(ls out_pages | wc -l) files"

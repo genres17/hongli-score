@@ -430,7 +430,7 @@ export default function Home() {
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    const bp = (process.env.BASE_PATH || '') as string;
+    const bp = (process.env.NEXT_PUBLIC_BASE_PATH || '') as string;
     fetch(`${bp}/data/score.json`).then(r => {
       if (!r.ok) throw new Error('数据未找到');
       return r.json();
