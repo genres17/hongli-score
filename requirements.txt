@@ -1,0 +1,7 @@
+pandas
+numpy
+requests
+pillow
+playwright
+schedule
+matplotlib

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "eastmoney": {
+      "commit": "dfe6019a8e1dd7d298dca7a98b1c2d8e7b98d38a",
+      "computedHash": "e315be55521fc261d5a6084a8dc8043b7330887f471fe6ab4e764f61b5a94dca",
+      "skillPath": "agent/src/skills/eastmoney/SKILL.md",
+      "source": "644408071-design/Kokpop",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

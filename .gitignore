@@ -1,0 +1,29 @@
+# 依赖
+node_modules/
+score-web/node_modules/
+
+# 构建产物
+score-web/out/
+score-web/.next/
+.next/
+
+# Python
+__pycache__/
+*.pyc
+
+# 飞书推送缓存（截图/转码产物）
+analysis/_push_cache/
+
+# 本地密钥（真实值只存这里 + GitHub Secrets）
+.env
+
+# 工具/IDE 目录
+.trae/
+.agents/
+.claude/
+.vibe-trading/
+.screenshots/
+.vscode/
+
+# 回测图（可再生）
+analysis/*.png

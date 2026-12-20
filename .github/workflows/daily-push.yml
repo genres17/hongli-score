@@ -1,0 +1,89 @@
+name: 每日打分推送
+
+on:
+  schedule:
+    - cron: '50 6 * * 1-5'  # UTC → 北京时间 14:50（盘中快照，不更新数据）
+    - cron: '5 8 * * 1-5'   # UTC → 北京时间 16:05（收盘后：更新数据 + 推送）
+  workflow_dispatch:
+    inputs:
+      do_update:
+        description: 先跑 update.sh 更新数据
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            score-web/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: 安装中文字体（截图渲染需要）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+
+      - name: 安装依赖
+        run: |
+          npm ci
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: 安装 score-web 依赖
+        working-directory: score-web
+        run: npm ci
+
+      - name: 判断是否更新数据
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.do_update }}" = "true" ]; then
+              echo "DO_UPDATE=1" >> "$GITHUB_ENV"
+            else
+              echo "DO_UPDATE=0" >> "$GITHUB_ENV"
+            fi
+          elif [ "${{ github.event.schedule }}" = "5 8 * * 1-5" ]; then
+            echo "DO_UPDATE=1" >> "$GITHUB_ENV"
+          else
+            echo "DO_UPDATE=0" >> "$GITHUB_ENV"
+          fi
+
+      - name: 截图 + 推送飞书
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+        run: |
+          if [ "$DO_UPDATE" = "1" ]; then
+            python analysis/feishu_push.py --once
+          else
+            # 盘中快照：不更新数据，但需要先构建静态站供截图
+            (cd score-web && npm run build)
+            python analysis/feishu_push.py --once --no-update
+          fi
+
+      - name: 回写更新后的数据
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "数据无变化，跳过提交"
+          else
+            git commit -m "chore(data): 自动更新 $(date -u +%F)"
+            git push
+          fi
