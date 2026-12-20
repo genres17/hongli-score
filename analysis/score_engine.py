@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import numpy as np, pandas as pd
 
-BASE = Path(r"E:\qmt测试\analysis")
+BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import etf_share_signal as m
 

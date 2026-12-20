@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import pandas as pd
 
-BASE = Path(r"E:\qmt测试\analysis")
+BASE = Path(__file__).resolve().parent
 WEB = BASE.parent / "score-web" / "public" / "data"
 WEB.mkdir(parents=True, exist_ok=True)
 
