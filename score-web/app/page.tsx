@@ -127,6 +127,20 @@ function Trend({ rows }: { rows: Row[] }) {
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
+  const zoomBy = (factor: number) => {
+    const oldRange = zoom.end - zoom.start;
+    const newRange = Math.max(0.04, Math.min(1, oldRange * factor));
+    const center = (zoom.start + zoom.end) / 2;
+    let ns = Math.max(0, Math.min(1 - newRange, center - newRange / 2));
+    if (ns + newRange > 1) { ns = 1 - newRange; }
+    setZoom({ start: ns, end: ns + newRange });
+    setHv(null);
+  };
+  const zoomIn = () => zoomBy(1 / 1.25);
+  const zoomOut = () => zoomBy(1.25);
+  const canZoomIn = (zoom.end - zoom.start) > 0.05;
+  const canZoomOut = (zoom.end - zoom.start) < 0.99;
+
   const W = 960, H = 300, padL = 42, padR = 46, padT = 20, padB = 34;
   const iw = W - padL - padR, ih = H - padT - padB;
   const x = (i: number) => padL + (i / Math.max(m - 1, 1)) * iw;
@@ -220,7 +234,10 @@ function Trend({ rows }: { rows: Row[] }) {
   return (
     <div className="chart">
       <div className="zoom-tools">
-        <span>{isZoomed ? `${m} 个 / 共 ${n} 个` : `全量 ${n} 个`}　|　滚轮缩放 · 拖动画面平移 · 拖下方条调范围</span>
+        <span>{isZoomed ? `${m} 个 / 共 ${n} 个` : `全量 ${n} 个`}</span>
+        <span style={{ flex: 1 }} />
+        <button className="zoom-btn" onClick={zoomOut} disabled={!canZoomOut} title="缩小">−</button>
+        <button className="zoom-btn" onClick={zoomIn} disabled={!canZoomIn} title="放大">+</button>
         {isZoomed && (
           <button className="zoom-reset" onClick={() => { setZoom({ start: 0, end: 1 }); setHv(null); }}>重置</button>
         )}
@@ -301,6 +318,20 @@ function ShareChart({ rows }: { rows: Row[] }) {
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
+  const zoomBy = (factor: number) => {
+    const oldRange = zoom.end - zoom.start;
+    const newRange = Math.max(0.04, Math.min(1, oldRange * factor));
+    const center = (zoom.start + zoom.end) / 2;
+    let ns = Math.max(0, Math.min(1 - newRange, center - newRange / 2));
+    if (ns + newRange > 1) { ns = 1 - newRange; }
+    setZoom({ start: ns, end: ns + newRange });
+    setHv(null);
+  };
+  const zoomIn = () => zoomBy(1 / 1.25);
+  const zoomOut = () => zoomBy(1.25);
+  const canZoomIn = (zoom.end - zoom.start) > 0.05;
+  const canZoomOut = (zoom.end - zoom.start) < 0.99;
+
   const W = 960, H = 240, padL = 46, padR = 46, padT = 18, padB = 30;
   const iw = W - padL - padR, ih = H - padT - padB;
   const x = (i: number) => padL + (i / Math.max(m - 1, 1)) * iw;
@@ -366,7 +397,10 @@ function ShareChart({ rows }: { rows: Row[] }) {
   return (
     <div className="chart">
       <div className="zoom-tools">
-        <span>{isZoomed ? `${m} 个 / 共 ${n} 个` : `全量 ${n} 个`}　|　滚轮缩放 · 拖动画面平移 · 拖下方条调范围</span>
+        <span>{isZoomed ? `${m} 个 / 共 ${n} 个` : `全量 ${n} 个`}</span>
+        <span style={{ flex: 1 }} />
+        <button className="zoom-btn" onClick={zoomOut} disabled={!canZoomOut} title="缩小">−</button>
+        <button className="zoom-btn" onClick={zoomIn} disabled={!canZoomIn} title="放大">+</button>
         {isZoomed && (
           <button className="zoom-reset" onClick={() => { setZoom({ start: 0, end: 1 }); setHv(null); }}>重置</button>
         )}

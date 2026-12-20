@@ -65,6 +65,22 @@ export default function KLineChart({ data }: { data: KData }) {
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
+  // +/- 按钮缩放（固定在窗口中心）
+  const zoomBy = (factor: number) => {
+    const oldRange = zoom.end - zoom.start;
+    const newRange = Math.max(0.04, Math.min(1, oldRange * factor));
+    const center = (zoom.start + zoom.end) / 2;
+    let ns = Math.max(0, Math.min(1 - newRange, center - newRange / 2));
+    const ne = ns + newRange;
+    if (ne > 1) { ns = 1 - newRange; }
+    setZoom({ start: ns, end: ns + newRange });
+    setHv(null);
+  };
+  const zoomIn = () => zoomBy(1 / 1.25);   // 放大：窗口缩小到 80%
+  const zoomOut = () => zoomBy(1.25);      // 缩小：窗口放大到 125%
+  const canZoomIn = (zoom.end - zoom.start) > 0.05;
+  const canZoomOut = (zoom.end - zoom.start) < 0.99;
+
   const maFull: Record<string, (number | null)[]> = {};
   for (const key of MA_KEYS) maFull[key] = MA(bars, parseInt(key.slice(2)));
   const macdFull = MACD(bars);
@@ -205,7 +221,10 @@ export default function KLineChart({ data }: { data: KData }) {
 
       <div className="chart">
         <div className="zoom-tools">
-          <span>{isZoomed ? `${m} 条 / 共 ${n} 条` : `全量 ${n} 条`}　|　滚轮缩放 · 拖动画面平移 · 拖下方条调范围</span>
+          <span>{isZoomed ? `${m} 条 / 共 ${n} 条` : `全量 ${n} 条`}</span>
+          <span style={{ flex: 1 }} />
+          <button className="zoom-btn" onClick={zoomOut} disabled={!canZoomOut} title="缩小">−</button>
+          <button className="zoom-btn" onClick={zoomIn} disabled={!canZoomIn} title="放大">+</button>
           {isZoomed && (
             <button className="zoom-reset" onClick={() => { setZoom({ start: 0, end: 1 }); setHv(null); }}>重置</button>
           )}

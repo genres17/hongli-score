@@ -3,20 +3,16 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 type Props = {
-  /** 当前可视窗口比例区间 [0~1, 0~1] */
   start: number;
   end: number;
-  /** 变更回调（start, end） */
   onChange: (start: number, end: number) => void;
-  /** 全量首尾日期（overview 两侧标签） */
   fullStart?: string;
   fullEnd?: string;
-  /** 当前窗口首尾日期（window 上方标签，可选） */
   winStart?: string;
   winEnd?: string;
 };
 
-const MIN = 0.08; // 最小窗口宽度（比例）
+const MIN = 0.08;
 
 export default function ZoomBar({ start, end, onChange, fullStart, fullEnd, winStart, winEnd }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -36,7 +32,7 @@ export default function ZoomBar({ start, end, onChange, fullStart, fullEnd, winS
       const p = toFrac(e.clientX);
       if (d.type === 'move') {
         const w = d.originE - d.originS;
-        let s = p - (d.originX - 0.5); // 以中点为基准
+        let s = p - (d.originX - (d.originS + d.originE) / 2);
         s = Math.max(0, Math.min(1 - w, s));
         onChange(s, s + w);
       } else if (d.type === 'L') {
@@ -60,13 +56,25 @@ export default function ZoomBar({ start, end, onChange, fullStart, fullEnd, winS
   const winL = `${start * 100}%`;
   const winW = `${W * 100}%`;
 
+  // 点击 overview 空白处 → 窗口中心跳到点击位置
+  const onOverviewClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).classList.contains('zoom-window')) return;
+    if ((e.target as HTMLElement).dataset.handle) return;
+    const p = toFrac(e.clientX);
+    const w = end - start;
+    let s = p - w / 2;
+    s = Math.max(0, Math.min(1 - w, s));
+    onChange(s, s + w);
+  };
+
   return (
-    <div className="zoom-bar" ref={ref}>
+    <div className="zoom-bar" ref={ref} onClick={onOverviewClick}>
       <div className="zoom-overview" />
       <div className="zoom-window"
         style={{ left: winL, width: winW }}
         onMouseDown={e => {
           if ((e.target as HTMLElement).dataset.handle) return;
+          e.stopPropagation();
           dragRef.current = { type: 'move', originX: e.clientX, originS: start, originE: end };
           document.body.style.cursor = 'grabbing';
         }}>
