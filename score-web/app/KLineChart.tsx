@@ -65,15 +65,14 @@ export default function KLineChart({ data }: { data: KData }) {
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
-  // +/- 按钮缩放（固定在窗口中心）
+  // +/- 按钮缩放：固定右侧（最新数据）不动，只缩左侧
   const zoomBy = (factor: number) => {
     const oldRange = zoom.end - zoom.start;
     const newRange = Math.max(0.04, Math.min(1, oldRange * factor));
-    const center = (zoom.start + zoom.end) / 2;
-    let ns = Math.max(0, Math.min(1 - newRange, center - newRange / 2));
-    const ne = ns + newRange;
-    if (ne > 1) { ns = 1 - newRange; }
-    setZoom({ start: ns, end: ns + newRange });
+    // 固定 end，只移动 start
+    let ns = zoom.end - newRange;
+    ns = Math.max(0, ns);
+    setZoom({ start: ns, end: zoom.end });
     setHv(null);
   };
   const zoomIn = () => zoomBy(1 / 1.25);   // 放大：窗口缩小到 80%
@@ -145,6 +144,8 @@ export default function KLineChart({ data }: { data: KData }) {
   }
 
   const hb = hv === null ? null : view[hv];
+  const prevClose = hv !== null && i0 + hv > 0 ? bars[i0 + hv - 1].close : null;
+  const dayChg = prevClose !== null && hb ? (hb.close - prevClose) / prevClose : null;
 
   const onWheel = (e: WheelEvent<SVGSVGElement>) => {
     e.preventDefault();
@@ -303,7 +304,12 @@ export default function KLineChart({ data }: { data: KData }) {
             <div className="tip-line"><span>最高</span><b>{hb.high.toFixed(3)}</b></div>
             <div className="tip-line"><span>最低</span><b>{hb.low.toFixed(3)}</b></div>
             <div className="tip-line"><span>收盘</span><b>{hb.close.toFixed(3)}</b></div>
-            <div className="tip-line"><span>涨跌</span><b className={hb.close >= hb.open ? 'k-up' : 'k-down'}>{fmtPct((hb.close - hb.open) / hb.open * 100)}</b></div>
+            {prevClose !== null && (
+              <div className="tip-line"><span>昨收</span><b>{prevClose.toFixed(3)}</b></div>
+            )}
+            {dayChg !== null && (
+              <div className="tip-line"><span>涨跌</span><b className={dayChg >= 0 ? 'k-up' : 'k-down'}>{fmtPct(dayChg * 100)}</b></div>
+            )}
             <div className="tip-sep" />
             {MA_KEYS.map(key => (
               <div className="tip-line" key={key}>

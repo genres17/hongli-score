@@ -127,13 +127,13 @@ function Trend({ rows }: { rows: Row[] }) {
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
+  // +/- 按钮缩放：固定右侧（最新数据）不动，只缩左侧
   const zoomBy = (factor: number) => {
     const oldRange = zoom.end - zoom.start;
     const newRange = Math.max(0.04, Math.min(1, oldRange * factor));
-    const center = (zoom.start + zoom.end) / 2;
-    let ns = Math.max(0, Math.min(1 - newRange, center - newRange / 2));
-    if (ns + newRange > 1) { ns = 1 - newRange; }
-    setZoom({ start: ns, end: ns + newRange });
+    let ns = zoom.end - newRange;
+    ns = Math.max(0, ns);
+    setZoom({ start: ns, end: zoom.end });
     setHv(null);
   };
   const zoomIn = () => zoomBy(1 / 1.25);
