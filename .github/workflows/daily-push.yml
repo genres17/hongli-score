@@ -13,6 +13,12 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   push:
@@ -61,7 +67,7 @@ jobs:
             echo "DO_UPDATE=0" >> "$GITHUB_ENV"
           fi
 
-      - name: 截图 + 推送飞书
+      - name: 截图 + 推送飞书（根路径 build）
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
@@ -71,10 +77,26 @@ jobs:
           if [ "$DO_UPDATE" = "1" ]; then
             python analysis/feishu_push.py --once
           else
-            # 盘中快照：不更新数据，但需要先构建静态站供截图
+            # 盘中快照：不更新数据，但需要先构建静态站供截图（用根路径）
             (cd score-web && npm run build)
             python analysis/feishu_push.py --once --no-update
           fi
+
+      - name: Pages 部署（带 /hongli-score 前缀）
+        run: |
+          # workflow Linux runner 无 NEXT_BASE_PATH 冲突，直接 export
+          cd score-web
+          sed -i "s|basePath: process.env.QMT_BASE_PATH || ''|basePath: '/hongli-score'|" next.config.js
+          sed -i "s|assetPrefix: process.env.QMT_BASE_PATH || ''|assetPrefix: '/hongli-score'|" next.config.js
+          cat next.config.js
+          npm run build
+          cp -r out out_pages
+          echo "pages build done: $(ls out_pages | wc -l) files"
+
+      - name: 上传 Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: score-web/out_pages
 
       - name: 回写更新后的数据
         run: |
@@ -87,3 +109,15 @@ jobs:
             git commit -m "chore(data): 自动更新 $(date -u +%F)"
             git push
           fi
+
+  # 独立 job 负责 Pages 发布（需要 id-token 权限）
+  pages:
+    needs: push
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
