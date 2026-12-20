@@ -276,7 +276,7 @@ function Trend({ rows }: { rows: Row[] }) {
           <div className="tip-line"><span>年线状态</span><b>{(() => {
             const isB = hr.dev_idx < 0;
             const days = isB ? hr.below_days : hr.above_days;
-            const since = view[Math.max(0, hv! - days)]?.date;
+            const since = view[Math.max(0, hv! - days + 1)]?.date;
             return (isB ? '跌破' : '站上') + `年线 ${days}天${since ? ` · 起于 ${since}` : ''}`;
           })()}</b></div>
           {hr.death_cross && <div className="tip-death">● 死叉</div>}
@@ -442,15 +442,22 @@ export default function Home() {
   const { latest, history, kline, weights, updated } = data;
   const sig = gradeOf(latest.score);
   const st = SIGNAL_STYLE[sig];
-  // 年线状态起始日期：跌破就倒推 below_days，站上就倒推 above_days
+  // 年线状态起始日期：curDays=从最新往前数的天数
   const isBelow = latest.dev_idx < 0;
   const curDays = isBelow ? latest.below_days : latest.above_days;
   const sinceDate = curDays > 0
-    ? history[Math.max(0, history.length - 1 - curDays)]?.date ?? null
+    ? history[Math.max(0, history.length - curDays)]?.date ?? null
     : null;
-  const dist = history.reduce((m: Record<string, number>, r) => {
-    const g = gradeOf(r.score); m[g] = (m[g] || 0) + 1; return m;
-  }, {});
+  // 区间分布：与 Trend 曲线同源（computeZones 三区间），避免柱状与曲线口径不一致
+  const zoneList = computeZones(
+    history.map(r => r.score),
+    history.map(r => r.etf),
+    history.map(r => r.death_cross),
+    history.map(r => r.dev_idx),
+  );
+  const zoneCount: Record<string, number> = { buy: 0, sell: 0, watch: 0 };
+  for (const z of zoneList) zoneCount[z]++;
+  const total = zoneList.length;
 
   return (
     <main className="wrap">
@@ -474,7 +481,8 @@ export default function Home() {
           <FactorBars row={latest} weights={weights} />
           <div className="metrics">
             <div><span>指数偏离MA250</span><b>{(latest.dev_idx * 100).toFixed(1)}%</b></div>
-            <div><span>{isBelow ? '跌破年线' : '站上年线'}</span><b>{curDays}天{sinceDate ? ` · 起于 ${sinceDate}` : ''}</b></div>
+            <div><span>{isBelow ? '跌破年线' : '站上年线'}</span><b>{curDays}天</b></div>
+            {sinceDate && <div><span>起始日期</span><b>{sinceDate}</b></div>}
             <div><span>份额分位</span><b>{(latest.share_pct * 100).toFixed(0)}%</b></div>
             <div><span>价格分位</span><b>{(latest.price_pct * 100).toFixed(0)}%</b></div>
             <div><span>ETF现价</span><b>{latest.etf.toFixed(3)}</b></div>
@@ -516,14 +524,15 @@ export default function Home() {
       <section className="card">
         <h2>近一年信号分布</h2>
         <div className="dist">
-          {Object.entries(SIGNAL_STYLE).map(([name, s]) => (
-            <div className="dist-item" key={name}>
-              <div className="dist-bar" style={{ background: s.color, height: `${Math.max(6, (dist[name] || 0) / history.length * 100)}%` }} />
-              <span>{dist[name] || 0}</span>
-              <em style={{ color: s.color }}>{name}</em>
+          {(['buy', 'sell', 'watch'] as const).map(z => (
+            <div className="dist-item" key={z}>
+              <div className="dist-bar" style={{ background: ZONE_META[z].color, height: `${Math.max(6, zoneCount[z] / Math.max(1, total) * 100)}%` }} />
+              <span>{zoneCount[z]}</span>
+              <em style={{ color: ZONE_META[z].color }}>{ZONE_META[z].label}</em>
             </div>
           ))}
         </div>
+        <p className="hint">柱状按买入/卖出/观望三区间统计，与上方打分走势曲线着色同源</p>
       </section>
 
       <footer>

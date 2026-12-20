@@ -1,7 +1,7 @@
-// 增量更新 ETF(510720) 与指数(000151) 收盘价，数据源：cn-market-data（项目首选源）
-// 同时导出 510720 日K线(OHLCV)供前端蜡烛图使用
-// 用法：在 score-web 目录运行  node update_prices.mjs
-import { getKlineBars } from 'cn-market-data';
+// 更新 ETF(510720) 与指数(000151) 收盘价 + 日K线(OHLCV)
+// 数据源：腾讯 fqkline 接口（包 cn-market-data 源码声明 qfq 但实测返回不复权，故直连）
+// 口径：前复权(qfq)，与券商软件一致；全量覆盖拉取，避免新旧行混杂
+// 用法：node update_prices.mjs
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,54 +9,37 @@ import path from 'node:path';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const analysis = path.join(here, '..', 'analysis');
 
+// 腾讯 fqkline：param=代码,day,,,count,qfq → data.code.qfqday
+// 每行格式 [date, open, close, high, low, volume] —— 注意 close 在 index 2
+async function fetchQfqBars(code, count = 2000) {
+  const qcode = code.replace(/^(sh|sz)/, '$1');
+  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${qcode},day,,,${count},qfq`;
+  const r = await fetch(url).then(r => r.json());
+  const day = r.data?.[qcode]?.qfqday ?? r.data?.[qcode]?.day;
+  if (!day || day.length === 0) throw new Error(`no data for ${code}: ${JSON.stringify(r).slice(0, 200)}`);
+  return day.map(row => ({
+    date: row[0], open: +row[1], close: +row[2], high: +row[3], low: +row[4], volume: +row[5],
+  }));
+}
+
 function readCsv(fp) {
   const lines = readFileSync(fp, 'utf-8').trim().split(/\r?\n/);
-  const head = lines[0].split(',');
-  const rows = lines.slice(1).map(l => l.split(','));
-  return { head, rows };
+  return { head: lines[0].split(','), rows: lines.slice(1).map(l => l.split(',')) };
 }
 function writeCsv(fp, head, rows) {
   writeFileSync(fp, '\r\n' + [head.join(','), ...rows.map(r => r.join(','))].join('\r\n'), 'utf-8');
 }
-function lastDate(rows) { return rows.length ? rows[rows.length - 1][0] : '2000-01-01'; }
 
-async function update(code, fp) {
-  const { head, rows } = readCsv(fp);
-  const last = lastDate(rows);
-  // 多取一些以覆盖，之后按日期去重
-  const bars = await getKlineBars(code, { frequency: '1d', count: 40 });
-  const map = new Map(rows.map(r => [r[0], r]));
-  let added = 0;
-  for (const b of bars) {
-    const d = b.time.slice(0, 10);
-    if (d <= last) continue;
-    map.set(d, [d, String(b.close)]);
-    added++;
-  }
-  const out = [...map.values()].sort((a, b) => a[0].localeCompare(b[0]));
-  writeCsv(fp, head, out);
-  console.log(`${code}: 新增 ${added} 行，最新 ${out[out.length - 1][0]} 收盘 ${out[out.length - 1][1]}`);
+async function update(code, fp, fields) {
+  const bars = await fetchQfqBars(code, 2000);
+  const rows = bars.map(b => fields.map(f => String(b[f])));
+  const old = existsSync(fp) ? readCsv(fp).rows.length : 0;
+  writeCsv(fp, fields, rows);
+  const last = rows[rows.length - 1];
+  console.log(`${code}: ${old} → ${rows.length} 行，最新 ${last[0]} close=${last[fields.indexOf('close')]}`);
 }
 
-// 导出日K线(OHLCV)供前端蜡烛图；保留历史、按日期去重
-// count 取足够长以覆盖周/月线 MA250 计算所需历史
-async function updateKline(code, fp) {
-  const head = ['date', 'open', 'high', 'low', 'close', 'volume'];
-  const rows = existsSync(fp) ? readCsv(fp).rows : [];
-  const bars = await getKlineBars(code, { frequency: '1d', count: 2000 });
-  const map = new Map(rows.map(r => [r[0], r]));
-  let added = 0;
-  for (const b of bars) {
-    const d = b.time.slice(0, 10);
-    if (!map.has(d)) added++;
-    map.set(d, [d, b.open, b.high, b.low, b.close, b.volume].map(String));
-  }
-  const out = [...map.values()].sort((a, b) => a[0].localeCompare(b[0]));
-  writeCsv(fp, head, out);
-  console.log(`${code} K线: 共 ${out.length} 行，新增 ${added} 行，最新 ${out[out.length - 1][0]} OHLC ${out[out.length - 1].slice(1, 5).join('/')}`);
-}
-
-await update('sh510720', path.join(analysis, 'price_510720.csv'));
-await update('sh000151', path.join(analysis, 'price_000151.csv'));
-await updateKline('sh510720', path.join(analysis, 'kline_510720.csv'));
-await updateKline('sh000151', path.join(analysis, 'kline_000151.csv'));
+await update('sh510720', path.join(analysis, 'price_510720.csv'), ['date', 'close']);
+await update('sh000151', path.join(analysis, 'price_000151.csv'), ['date', 'close']);
+await update('sh510720', path.join(analysis, 'kline_510720.csv'), ['date', 'open', 'high', 'low', 'close', 'volume']);
+await update('sh000151', path.join(analysis, 'kline_000151.csv'), ['date', 'open', 'high', 'low', 'close', 'volume']);

@@ -38,21 +38,26 @@ function Segmented<T extends string>({ value, options, onChange }: {
 const fmtPct = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
 export default function KLineChart({ data }: { data: KData }) {
-  const [target, setTarget] = useState<'etf' | 'idx'>('etf');
+  const [target, setTarget] = useState<'etf' | 'idx'>('idx');
   const [period, setPeriod] = useState<Period>('day');
   const [sub, setSub] = useState<Sub>('macd');
   const [hv, setHv] = useState<number | null>(null);
-  const [zoom, setZoom] = useState({ start: 0, end: 1 });
   const panRef = useRef<{ active: boolean; startX: number; startZoom: { start: number; end: number } }>({
     active: false, startX: 0, startZoom: { start: 0, end: 1 },
   });
-
+  // 初始/切换时默认 zoom 到近一个月：日线约 22 根、周线 4 根、月线 1 根
+  const defaultZoom = (total: number, p: Period) => {
+    const win = p === 'day' ? 22 : p === 'week' ? 4 : 1;
+    const start = Math.max(0, total - win) / Math.max(1, total);
+    return { start, end: 1 };
+  };
   const raw = data[target] || [];
   const bars = aggregate(raw, period);
   const n = bars.length;
+  const [zoom, setZoom] = useState(() => defaultZoom(data.idx?.length || 0, 'day'));
 
-  // 周期或标的切换时重置 zoom（保持比例但数据变了，需要重新计算 view）
-  // 实际上 zoom 的 0~1 比例在任何周期下都合理，无需强制重置
+  // target/period 切换时重算 zoom（数据长度变了）
+  useEffect(() => { setZoom(defaultZoom(n, period)); setHv(null); }, [target, period, n]);
 
   const i0 = Math.floor(n * zoom.start);
   const i1 = Math.max(i0 + 2, Math.ceil(n * zoom.end));
@@ -100,6 +105,7 @@ export default function KLineChart({ data }: { data: KData }) {
   let subSeries: { key: string; color: string; vals: number[] }[] = [];
   let subZero = 0;
   let ySub: (v: number) => number;
+  let kLo = 0, kHi = 100;
   if (sub === 'macd') {
     subSeries = [
       { key: 'DIF', color: '#eab308', vals: macd.dif },
@@ -114,8 +120,12 @@ export default function KLineChart({ data }: { data: KData }) {
       { key: 'D', color: '#2563eb', vals: kdj.D },
       { key: 'J', color: '#db2777', vals: kdj.J },
     ];
-    subZero = subT + subH;
-    ySub = (v: number) => subB - (v / 100) * subH;
+    // J 值周/月会超 0~100，动态定域避免溢出副图
+    const allKDJ = [...kdj.K, ...kdj.D, ...kdj.J];
+    let lo = Math.min(...allKDJ), hi = Math.max(...allKDJ);
+    const pad = Math.max(5, (hi - lo) * 0.08);
+    kLo = Math.max(-20, lo - pad); kHi = Math.min(120, hi + pad);
+    ySub = (v: number) => subB - ((v - kLo) / (kHi - kLo)) * subH;
   }
 
   const hb = hv === null ? null : view[hv];
@@ -172,7 +182,7 @@ export default function KLineChart({ data }: { data: KData }) {
         <div className="tool-group">
           <span className="tool-label">标的</span>
           <Segmented<'etf' | 'idx'> value={target} onChange={setTarget}
-            options={[{ v: 'etf', label: 'ETF 510720' }, { v: 'idx', label: '红利指数 000151' }]} />
+            options={[{ v: 'etf', label: 'ETF' }, { v: 'idx', label: '指数' }]} />
         </div>
         <div className="tool-group">
           <span className="tool-label">周期</span>
@@ -190,7 +200,7 @@ export default function KLineChart({ data }: { data: KData }) {
         {MA_KEYS.map(key => (
           <span key={key} style={{ color: MA_COLORS[key] }}>■ {key}</span>
         ))}
-        <span className="ma-note">均线基于{period === 'day' ? '日' : period === 'week' ? '周' : '月'}线收盘价</span>
+        <span className="ma-note">均线基于{period === 'day' ? '日' : period === 'week' ? '周' : '月'}线收盘价（前复权）</span>
       </div>
 
       <div className="chart">
@@ -234,7 +244,7 @@ export default function KLineChart({ data }: { data: KData }) {
           <line x1={padL} y1={subT - 8} x2={W - padR} y2={subT - 8} stroke="#e5e7eb" />
           {sub === 'macd' && <line x1={padL} y1={subZero} x2={W - padR} y2={subZero} stroke="#e5e7eb" strokeDasharray="3 3" />}
           {sub === 'kdj' && [20, 50, 80].map(v => (
-            <line key={v} x1={padL} y1={ySub(v)} x2={W - padR} y2={ySub(v)} stroke="#f1f5f9" />
+            <line key={v} x1={padL} y1={ySub(Math.max(kLo, Math.min(kHi, v)))} x2={W - padR} y2={ySub(Math.max(kLo, Math.min(kHi, v)))} stroke="#f1f5f9" />
           ))}
           {sub === 'macd' && macd.hist.map((v, i) => (
             <rect key={i} x={x(i) - bw / 2} y={Math.min(subZero, ySub(v))} width={bw}
@@ -269,7 +279,7 @@ export default function KLineChart({ data }: { data: KData }) {
 
         {hb && (
           <Tip left={x(hv!) / W * 100}>
-            <div className="tip-date">{hb.date} · {target === 'etf' ? 'ETF 510720' : '红利指数 000151'} · {period === 'day' ? '日线' : period === 'week' ? '周线' : '月线'}</div>
+            <div className="tip-date">{hb.date} · {target === 'etf' ? 'ETF' : '指数'} · {period === 'day' ? '日线' : period === 'week' ? '周线' : '月线'}</div>
             <div className="tip-line"><span>开盘</span><b>{hb.open.toFixed(3)}</b></div>
             <div className="tip-line"><span>最高</span><b>{hb.high.toFixed(3)}</b></div>
             <div className="tip-line"><span>最低</span><b>{hb.low.toFixed(3)}</b></div>
