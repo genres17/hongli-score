@@ -306,16 +306,20 @@ function Trend({ rows }: { rows: Row[] }) {
 
 // 场内份额走势图（份额实线 + ETF价格虚线对比），支持缩放/拖拽平移 + 悬停详情
 function ShareChart({ rows }: { rows: Row[] }) {
+  // 份额T+1公布：截断末尾估分行，图只画到最近实际更新的份额日期
+  let end = rows.length;
+  while (end > 0 && rows[end - 1].share_estimated) end--;
+  const src = rows.slice(0, end);
   const [zoom, setZoom] = useState({ start: 0, end: 1 });
   const [hv, setHv] = useState<number | null>(null);
   const panRef = useRef<{ active: boolean; startX: number; startZoom: { start: number; end: number } }>({
     active: false, startX: 0, startZoom: { start: 0, end: 1 },
   });
 
-  const n = rows.length;
+  const n = src.length;
   const i0 = Math.floor(n * zoom.start);
   const i1 = Math.max(i0 + 2, Math.ceil(n * zoom.end));
-  const view = rows.slice(i0, i1);
+  const view = src.slice(i0, i1);
   const m = view.length;
   const isZoomed = zoom.start > 0.002 || zoom.end < 0.998;
 
