@@ -70,7 +70,7 @@ def load():
 
     份额是 T+1 公布（d 日份额通常要 d+1 收盘后才出），
     价格/指数收盘即可获取。所以以价格/指数日期为主表（left join），
-    shares 缺失时用前值填充（ffill），确保每日都有数据。
+    shares 缺失时用前值填充（ffill），并标记 share_estimated=True。
     """
     sh = pd.read_csv(BASE / "shares_510720_daily.csv", parse_dates=["date"])
     etf = pd.read_csv(BASE / "price_510720.csv", parse_dates=["date"])
@@ -78,6 +78,8 @@ def load():
     # 以价格/指数为全集（inner），再 left join shares（份额 T+1 公布）
     pi = etf.merge(idx, on="date", how="inner").sort_values("date").reset_index(drop=True)
     df = pi.merge(sh, on="date", how="left").sort_values("date").reset_index(drop=True)
+    # 标记：份额数据缺失（left join 后 NaN）
+    df["share_estimated"] = df["shares_yi"].isna()
     # 份额缺失时用前值填充（最近已知份额）
     df["shares_yi"] = df["shares_yi"].ffill()
     df["shares_wan"] = df["shares_wan"].ffill()

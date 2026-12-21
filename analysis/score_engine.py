@@ -98,7 +98,9 @@ def grade(s):
 df["signal"] = df["score"].apply(grade)
 
 out = df[["date", "etf", "idx", "share", "dev_idx", "below_days", "above_days", "share_pct", "price_pct",
-          "sfm", "s_dev", "s_days", "s_share", "s_price", "s_sfm", "score", "signal", "death_cross"]].copy()
+          "sfm", "s_dev", "s_days", "s_share", "s_price", "s_sfm", "score", "signal", "death_cross",
+          "share_estimated"]].copy()
+out["share_estimated"] = out["share_estimated"].astype(bool)
 out.to_csv(BASE / "score_daily.csv", index=False, encoding="utf-8")
 
 print(f"打分统计（全样本）[份额门槛 {SHARE_FLOOR}亿 / {SHARE_MODE}]:")

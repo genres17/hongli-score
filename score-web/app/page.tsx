@@ -16,6 +16,7 @@ type Row = {
   signal: string; dev_idx: number; below_days: number; above_days: number; share_pct: number;
   price_pct: number; sfm: number; s_dev: number; s_days: number;
   s_share: number; s_price: number; s_sfm: number; death_cross: boolean;
+  share_estimated?: boolean;
 };
 type Payload = {
   updated: string; latest: Row; history: Row[]; kline: { etf: Bar[]; idx: Bar[] };
@@ -498,7 +499,10 @@ export default function Home() {
       <header>
         <div>
           <h1>上国红利 · 投资打分</h1>
-          <p className="sub">510720 国泰上证国有企业红利ETF　·　数据截至 {updated}</p>
+          <p className="sub">
+            510720 国泰上证国有企业红利ETF　·　数据截至 {updated}
+            {latest.share_estimated && <span className="est-tag" title="ETF份额T+1公布，本日用上个交易日份额估分">份额待确认</span>}
+          </p>
         </div>
         <div className="sig-badge" style={{ color: st.color, background: st.bg }}>
           {sig}

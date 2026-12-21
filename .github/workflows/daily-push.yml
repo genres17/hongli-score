@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '50 6 * * 1-5'  # UTC → 北京时间 14:50（盘中快照，不更新数据）
-    - cron: '5 8 * * 1-5'   # UTC → 北京时间 16:05（收盘后：更新数据 + 推送）
+    - cron: '50 6 * * 1-5'   # UTC → 北京 14:50 盘中快照（不更新数据）
+    - cron: '10 7 * * 1-5'   # UTC → 北京 15:10 收盘后立刻抓价格 + 推送（份额用估分）
+    - cron: '0 14 * * 1-5'   # UTC → 北京 22:00 晚跑（份额通常已更新，重算 + 推送）
   workflow_dispatch:
     inputs:
       do_update:
@@ -61,7 +62,7 @@ jobs:
           sch="${{ github.event.schedule }}"
           if [ "$ev" = "workflow_dispatch" ]; then
             if [ "${{ inputs.do_update }}" = "true" ]; then echo "DO_UPDATE=1" >> "$GITHUB_ENV"; else echo "DO_UPDATE=0" >> "$GITHUB_ENV"; fi
-          elif [ "$ev" = "schedule" ] && [ "$sch" = "5 8 * * 1-5" ]; then
+          elif [ "$ev" = "schedule" ] && { [ "$sch" = "10 7 * * 1-5" ] || [ "$sch" = "0 14 * * 1-5" ]; }; then
             echo "DO_UPDATE=1" >> "$GITHUB_ENV"
           else
             echo "DO_UPDATE=0" >> "$GITHUB_ENV"
