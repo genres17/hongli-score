@@ -66,12 +66,21 @@ NAV_CACHE = BASE / "fund_ljjz_510720.csv"
 
 
 def load():
-    """加载份额、ETF价格、指数价格并对齐。"""
+    """加载份额、ETF价格、指数价格并对齐。
+
+    份额是 T+1 公布（d 日份额通常要 d+1 收盘后才出），
+    价格/指数收盘即可获取。所以以价格/指数日期为主表（left join），
+    shares 缺失时用前值填充（ffill），确保每日都有数据。
+    """
     sh = pd.read_csv(BASE / "shares_510720_daily.csv", parse_dates=["date"])
     etf = pd.read_csv(BASE / "price_510720.csv", parse_dates=["date"])
     idx = pd.read_csv(BASE / "price_000151.csv", parse_dates=["date"])
-    df = (sh.merge(etf, on="date", how="inner").merge(idx, on="date", how="inner")
-            .sort_values("date").reset_index(drop=True))
+    # 以价格/指数为全集（inner），再 left join shares（份额 T+1 公布）
+    pi = etf.merge(idx, on="date", how="inner").sort_values("date").reset_index(drop=True)
+    df = pi.merge(sh, on="date", how="left").sort_values("date").reset_index(drop=True)
+    # 份额缺失时用前值填充（最近已知份额）
+    df["shares_yi"] = df["shares_yi"].ffill()
+    df["shares_wan"] = df["shares_wan"].ffill()
     return df.rename(columns={"shares_yi": "share", "close_x": "etf", "close_y": "idx"})
 
 
