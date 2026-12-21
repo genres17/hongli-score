@@ -5,7 +5,7 @@
 const nextConfig = {
   output: 'export',
   images: { unoptimized: true },
-  basePath: process.env.QMT_BASE_PATH || '',
-  assetPrefix: process.env.QMT_BASE_PATH || '',
+  basePath: '/hongli-score',
+  assetPrefix: '/hongli-score',
 };
 export default nextConfig;
