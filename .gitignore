@@ -4,6 +4,7 @@ score-web/node_modules/
 
 # 构建产物
 score-web/out/
+score-web/out_pages/
 score-web/.next/
 .next/
 

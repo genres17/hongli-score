@@ -107,9 +107,11 @@ jobs:
           "
           echo "NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH"
           npm run build
+          rm -rf out_pages
           cp -r out out_pages
           echo "pages build done: $(ls out_pages | wc -l) files"
           ls out_pages/data/score.json 2>&1 || echo "WARNING: score.json missing!"
+          echo "== artifact 数据日期: $(python -c "import json;d=json.load(open('out_pages/data/score.json'));print(d['updated'],'share_date=',d['latest'].get('share_date'))") =="
 
       - name: 上传 Pages artifact
         uses: actions/upload-pages-artifact@v3
