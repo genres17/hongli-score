@@ -50,6 +50,8 @@ FEISHU_SECRET = os.environ.get("FEISHU_SECRET", "")
 # 自建应用（用于上传图片到飞书拿 image_key）
 FEISHU_APP_ID = os.environ.get("FEISHU_APP_ID", "")
 FEISHU_APP_SECRET = os.environ.get("FEISHU_APP_SECRET", "")
+# 推送原因（由工作流注入，用于在卡片中说明本次为何推送）
+PUSH_REASON = os.environ.get("PUSH_REASON", "")
 ROOT = Path(__file__).resolve().parent.parent
 SCORE_WEB = ROOT / "score-web"
 OUT_DIR = ROOT / "analysis" / "_push_cache"
@@ -188,8 +190,8 @@ def feishu_send_text(text: str) -> None:
     print(f"==> 飞书返回 {r.status_code}  {r.text[:200]}")
 
 
-def feishu_send_card(latest, updated, img_key: str | None = None) -> None:
-    """卡片消息：分数 + 信号 + 指标 + 截图（image_key）+ 看板链接。"""
+def feishu_send_card(latest, updated, img_key: str | None = None, reason: str = "") -> None:
+    """卡片消息：触发原因 + 分数 + 信号 + 指标 + 截图（image_key）+ 看板链接。"""
     if not FEISHU_WEBHOOK:
         print("!! FEISHU_WEBHOOK 未配置")
         return
@@ -201,16 +203,28 @@ def feishu_send_card(latest, updated, img_key: str | None = None) -> None:
     days_tag = f"跌破年线 {below}天" if below > 0 else (f"站上年线 {above}天" if above > 0 else "年线持平")
     share = latest["share"]
     share_pct = latest["share_pct"] * 100
+    share_date = latest.get("share_date") or ""
+    # 份额状态标注：当日已公布 / 沿用上一交易日
+    if latest.get("share_estimated"):
+        share_tag = f"（{share_date}数据·当日未更新）" if share_date else "（当日未更新）"
+    else:
+        share_tag = f"（{share_date}）" if share_date else ""
     etf = latest["etf"]
     color = "green" if sig in ("强烈买入", "买入") else ("orange" if sig == "持有" else "red")
     text = (
         f"**综合分 {score:.1f}**  档位：{sig}\n"
         f"指数偏离MA250：{dev:+.2f}%\n"
         f"年线状态：{days_tag}\n"
-        f"场内份额：{share:.1f}亿（分位 {share_pct:.0f}%）\n"
+        f"场内份额：{share:.1f}亿{share_tag}（分位 {share_pct:.0f}%）\n"
         f"ETF：{etf:.3f}"
     )
-    elements = [{"tag": "div", "text": {"tag": "lark_md", "content": text}}]
+    elements = []
+    if reason:
+        elements.append({
+            "tag": "note",
+            "elements": [{"tag": "plain_text", "content": f"触发原因：{reason}"}],
+        })
+    elements.append({"tag": "div", "text": {"tag": "lark_md", "content": text}})
     if img_key:
         elements.append({"tag": "img", "img_key": img_key})
     elements.append({"tag": "action", "actions": [
@@ -242,7 +256,7 @@ def push_once(skip_update=False, mode="full"):
         img = screenshot()
         img_key = upload_feishu(img) if img else None
         latest, updated = load_latest()
-        feishu_send_card(latest, updated, img_key=img_key)
+        feishu_send_card(latest, updated, img_key=img_key, reason=PUSH_REASON)
         print(f"==> 推送完成，截图保留 {img}，image_key={img_key}")
     finally:
         server.shutdown()

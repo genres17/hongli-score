@@ -61,23 +61,39 @@ jobs:
         run: |
           ev="$GITHUB_EVENT_NAME"
           sch="${{ github.event.schedule }}"
+          now=$(TZ=Asia/Shanghai date '+%H:%M')
+          reason=""
           if [ "$ev" = "workflow_dispatch" ]; then
             if [ "${{ inputs.do_update }}" = "true" ]; then echo "DO_UPDATE=1" >> "$GITHUB_ENV"; else echo "DO_UPDATE=0" >> "$GITHUB_ENV"; fi
             echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+            reason="手动触发（实际 $now）"
           elif [ "$ev" = "schedule" ]; then
             # 四个时点都按当天最新价位重新打分
             echo "DO_UPDATE=1" >> "$GITHUB_ENV"
-            # 09:00 / 14:50 盘中档 → fast（跳过净值刷新，净值晚间才公布）；15:10 / 22:00 → full
-            if [ "$sch" = "0 1 * * 1-5" ] || [ "$sch" = "50 6 * * 1-5" ]; then
-              echo "UPDATE_MODE=fast" >> "$GITHUB_ENV"
-            else
-              echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
-            fi
+            case "$sch" in
+              "0 1 * * 1-5")
+                echo "UPDATE_MODE=fast" >> "$GITHUB_ENV"
+                reason="09:00 开盘前打分 · 用上一交易日收盘价（实际 $now）" ;;
+              "50 6 * * 1-5")
+                echo "UPDATE_MODE=fast" >> "$GITHUB_ENV"
+                reason="14:50 盘中打分 · 用当日实时价（实际 $now）" ;;
+              "10 7 * * 1-5")
+                echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+                reason="15:10 收盘后打分 · 收盘价已确定（实际 $now）" ;;
+              "0 14 * * 1-5")
+                echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+                reason="22:00 晚间兜底打分 · 份额通常已公布（实际 $now 触发；GitHub 定时可能延迟或重复）" ;;
+              *)
+                echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+                reason="定时触发 $sch（实际 $now）" ;;
+            esac
           else
             echo "DO_UPDATE=0" >> "$GITHUB_ENV"
             echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+            reason="代码更新部署 · 未刷新行情（实际 $now）"
           fi
-          echo "event=$ev schedule=$sch DO_UPDATE=$DO_UPDATE UPDATE_MODE=$UPDATE_MODE"
+          echo "PUSH_REASON=$reason" >> "$GITHUB_ENV"
+          echo "event=$ev schedule=$sch DO_UPDATE=$DO_UPDATE UPDATE_MODE=$UPDATE_MODE reason=$reason"
 
       - name: 截图 + 推送飞书（根路径 build）
         env:
