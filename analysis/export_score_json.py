@@ -13,7 +13,8 @@ end = df["date"].max()
 yr = df[df["date"] >= end - pd.DateOffset(years=1)].copy()
 
 cols = ["date", "etf", "idx", "share", "score", "signal", "dev_idx", "below_days", "above_days",
-        "share_pct", "price_pct", "sfm", "s_dev", "s_days", "s_share", "s_price", "s_sfm", "death_cross"]
+        "share_pct", "price_pct", "sfm", "s_dev", "s_days", "s_share", "s_price", "s_sfm", "death_cross",
+        "share_estimated", "share_date"]
 yr["date"] = yr["date"].dt.strftime("%Y-%m-%d")
 recs = yr[cols].to_dict(orient="records")
 for r in recs:
@@ -21,6 +22,7 @@ for r in recs:
         if isinstance(v, float) and (pd.isna(v)):
             r[k] = None
     r["death_cross"] = bool(r["death_cross"])
+    r["share_estimated"] = bool(r["share_estimated"])
 
 latest = recs[-1]
 

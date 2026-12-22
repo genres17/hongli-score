@@ -16,7 +16,7 @@ type Row = {
   signal: string; dev_idx: number; below_days: number; above_days: number; share_pct: number;
   price_pct: number; sfm: number; s_dev: number; s_days: number;
   s_share: number; s_price: number; s_sfm: number; death_cross: boolean;
-  share_estimated?: boolean;
+  share_estimated?: boolean; share_date?: string;
 };
 type Payload = {
   updated: string; latest: Row; history: Row[]; kline: { etf: Bar[]; idx: Bar[] };
@@ -505,7 +505,9 @@ export default function Home() {
           <h1>上国红利 · 投资打分</h1>
           <p className="sub">
             510720 国泰上证国有企业红利ETF　·　数据截至 {updated}
-            {latest.share_estimated && <span className="est-tag" title="ETF份额T+1公布，本日用上个交易日份额估分">份额待确认</span>}
+            {latest.share_estimated
+              ? <span className="est-tag" title={`当日份额尚未公布，本日打分采用 ${latest.share_date ?? '上一交易日'} 的份额数据`}>份额截至 {latest.share_date ?? '上一交易日'}（未更新）</span>
+              : <span className="ok-tag" title="当日份额已更新">份额已更新 {latest.share_date ?? updated}</span>}
           </p>
         </div>
         <div className="sig-badge" style={{ color: st.color, background: st.bg }}>
@@ -528,7 +530,7 @@ export default function Home() {
             <div><span>份额分位</span><b>{(latest.share_pct * 100).toFixed(0)}%</b></div>
             <div><span>价格分位</span><b>{(latest.price_pct * 100).toFixed(0)}%</b></div>
             <div><span>ETF现价</span><b>{latest.etf.toFixed(3)}</b></div>
-            <div><span>场内份额</span><b>{latest.share.toFixed(1)}亿</b></div>
+            <div><span>场内份额{latest.share_estimated && latest.share_date ? `（${latest.share_date}）` : ''}</span><b>{latest.share.toFixed(1)}亿</b></div>
           </div>
         </div>
       </section>

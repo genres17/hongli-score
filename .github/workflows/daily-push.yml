@@ -4,9 +4,10 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '50 6 * * 1-5'   # UTC → 北京 14:50 盘中快照（不更新数据）
-    - cron: '10 7 * * 1-5'   # UTC → 北京 15:10 收盘后立刻抓价格 + 推送（份额用估分）
-    - cron: '0 14 * * 1-5'   # UTC → 北京 22:00 晚跑（份额通常已更新，重算 + 推送）
+    - cron: '0 1 * * 1-5'    # UTC → 北京 09:00 开盘前（用上一交易日收盘价打分）
+    - cron: '50 6 * * 1-5'   # UTC → 北京 14:50 盘中（用当天实时价打分）
+    - cron: '10 7 * * 1-5'   # UTC → 北京 15:10 收盘后（收盘价确定）
+    - cron: '0 14 * * 1-5'   # UTC → 北京 22:00 晚跑（份额通常已公布，兜底重算）
   workflow_dispatch:
     inputs:
       do_update:
@@ -62,12 +63,21 @@ jobs:
           sch="${{ github.event.schedule }}"
           if [ "$ev" = "workflow_dispatch" ]; then
             if [ "${{ inputs.do_update }}" = "true" ]; then echo "DO_UPDATE=1" >> "$GITHUB_ENV"; else echo "DO_UPDATE=0" >> "$GITHUB_ENV"; fi
-          elif [ "$ev" = "schedule" ] && { [ "$sch" = "10 7 * * 1-5" ] || [ "$sch" = "0 14 * * 1-5" ]; }; then
+            echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+          elif [ "$ev" = "schedule" ]; then
+            # 四个时点都按当天最新价位重新打分
             echo "DO_UPDATE=1" >> "$GITHUB_ENV"
+            # 09:00 / 14:50 盘中档 → fast（跳过净值刷新，净值晚间才公布）；15:10 / 22:00 → full
+            if [ "$sch" = "0 1 * * 1-5" ] || [ "$sch" = "50 6 * * 1-5" ]; then
+              echo "UPDATE_MODE=fast" >> "$GITHUB_ENV"
+            else
+              echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
+            fi
           else
             echo "DO_UPDATE=0" >> "$GITHUB_ENV"
+            echo "UPDATE_MODE=full" >> "$GITHUB_ENV"
           fi
-          echo "event=$ev schedule=$sch DO_UPDATE=$DO_UPDATE"
+          echo "event=$ev schedule=$sch DO_UPDATE=$DO_UPDATE UPDATE_MODE=$UPDATE_MODE"
 
       - name: 截图 + 推送飞书（根路径 build）
         env:
@@ -77,7 +87,7 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
         run: |
           if [ "$DO_UPDATE" = "1" ]; then
-            python analysis/feishu_push.py --once
+            python analysis/feishu_push.py --once --mode "$UPDATE_MODE"
           else
             (cd score-web && npm run build)
             python analysis/feishu_push.py --once --no-update

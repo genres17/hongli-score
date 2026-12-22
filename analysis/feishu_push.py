@@ -57,10 +57,10 @@ OUT_DIR.mkdir(exist_ok=True)
 STATIC_PORT = 3100
 
 
-def run_update():
-    """跑 update.sh 更新数据 + rebuild。"""
-    print("==> 跑 update.sh")
-    subprocess.run(["bash", str(ROOT / "score-web" / "update.sh")], check=True, cwd=str(ROOT))
+def run_update(mode: str = "full"):
+    """跑 update.sh 更新数据 + rebuild。mode: full=收盘后全量，fast=盘中快速（跳过净值刷新）。"""
+    print(f"==> 跑 update.sh [{mode}]")
+    subprocess.run(["bash", str(ROOT / "score-web" / "update.sh"), mode], check=True, cwd=str(ROOT))
 
 
 def start_static():
@@ -234,9 +234,9 @@ def load_latest():
     return d["latest"], d["updated"]
 
 
-def push_once(skip_update=False):
+def push_once(skip_update=False, mode="full"):
     if not skip_update:
-        run_update()
+        run_update(mode)
     server = start_static()
     try:
         img = screenshot()
@@ -269,9 +269,10 @@ if __name__ == "__main__":
     ap.add_argument("--once", action="store_true", help="立即推送一次")
     ap.add_argument("--daemon", action="store_true", help="定时守护模式")
     ap.add_argument("--no-update", action="store_true", help="跳过 update.sh（盘中用）")
+    ap.add_argument("--mode", default="full", choices=["full", "fast"], help="更新模式：full=收盘后全量，fast=盘中快速")
     args = ap.parse_args()
     if args.once:
-        push_once(skip_update=args.no_update)
+        push_once(skip_update=args.no_update, mode=args.mode)
     elif args.daemon:
         daemon()
     else:

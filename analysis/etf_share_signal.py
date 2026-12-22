@@ -80,6 +80,8 @@ def load():
     df = pi.merge(sh, on="date", how="left").sort_values("date").reset_index(drop=True)
     # 标记：份额数据缺失（left join 后 NaN）
     df["share_estimated"] = df["shares_yi"].isna()
+    # 记录份额的真实来源日期：缺份额日用上一交易日日期，供前端标注"份额截至 X"
+    df["share_date"] = df["date"].where(df["shares_yi"].notna()).ffill()
     # 份额缺失时用前值填充（最近已知份额）
     df["shares_yi"] = df["shares_yi"].ffill()
     df["shares_wan"] = df["shares_wan"].ffill()

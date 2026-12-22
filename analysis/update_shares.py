@@ -27,7 +27,9 @@ def fetch_day(d: date):
             r = requests.get(ENDPOINT, params=params, headers=HEADERS, timeout=15)
             result = r.json().get("result") or []
             for row in result:
-                if str(row.get("SECURITY_CODE")) == "510720":
+                # 上交所接口字段名为 SEC_CODE（早期误用 SECURITY_CODE 导致永远匹配不到）
+                code = str(row.get("SEC_CODE") or row.get("SECURITY_CODE") or "")
+                if code == "510720":
                     tot = row.get("TOT_VOL")
                     if tot not in (None, "", "-"):
                         wan = float(tot)
@@ -42,7 +44,8 @@ def main():
     df = pd.read_csv(CSV, parse_dates=["date"])
     last = df["date"].max().date()
     today = date.today()
-    cur = last + timedelta(days=1)
+    # 回看 10 天重试：修复历史缺口（某天抓取失败但后续成功时，last+1 起点会永久漏掉失败日）
+    cur = min(last + timedelta(days=1), today - timedelta(days=10))
     added = 0
     while cur <= today:
         # 只取工作日，接口会自然过滤非交易日（返回空）
