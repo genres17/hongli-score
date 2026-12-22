@@ -96,16 +96,10 @@ jobs:
       - name: Pages 构建（/hongli-score 前缀）
         env:
           NEXT_PUBLIC_BASE_PATH: /hongli-score
+          QMT_BASE_PATH: /hongli-score
         run: |
           cd score-web
-          python -c "
-          c = open('next.config.js').read()
-          c = c.replace(\"basePath: process.env.QMT_BASE_PATH || ''\", \"basePath: '/hongli-score'\")
-          c = c.replace(\"assetPrefix: process.env.QMT_BASE_PATH || ''\", \"assetPrefix: '/hongli-score'\")
-          open('next.config.js','w').write(c)
-          print(open('next.config.js').read())
-          "
-          echo "NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH"
+          echo "basePath=$QMT_BASE_PATH（由 next.config.js 读取环境变量，不修改文件）"
           npm run build
           rm -rf out_pages
           cp -r out out_pages
@@ -126,7 +120,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          # 只回写数据文件，避免把 out_pages / next.config.js 等构建产物提交回仓库
+          git add analysis score-web/public/data
           if git diff --staged --quiet; then
             echo "数据无变化，跳过提交"
           else
